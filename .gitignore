@@ -25,3 +25,20 @@ archives/*
 
 # 内核运行时产物（写入 -d 工作目录）
 resources/cache.db
+
+# Local accounting state, generated configs and exports
+__pycache__/
+*.py[cod]
+*.sqlite*
+*.db
+*.db-*
+*.csv
+*.env.local
+.env.*
+!.env.example
+snapshots/
+resources/runtime.yaml
+resources/config.yaml
+resources/profiles/
+resources/profiles.yaml
+resources/mixin.yaml

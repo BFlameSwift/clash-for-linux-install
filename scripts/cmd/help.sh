@@ -15,6 +15,7 @@ Commands:
   ui                    面板地址
   sub                   订阅管理
   node                  节点切换
+  traffic               按账号查询代理用量、导出报表及备份
   tun                   Tun 模式
   mixin                 Mixin 配置
   secret                Web 密钥

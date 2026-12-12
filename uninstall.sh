@@ -146,6 +146,13 @@ main() (
         mihomo | clash) ;;
         *) _install_ui_error '.env 中缺少有效的内核信息，已保留安装目录'; return 1 ;;
         esac
+        # Only stop a collector tied to this installation and the calling user.
+        if [ -f "$install_home/scripts/cmd/traffic.sh" ]; then
+            . "$install_home/scripts/cmd/traffic.sh" || return 1
+            if [ -f "$(traffic_state_dir)/traffic.pid" ] && traffic_status >/dev/null 2>&1; then
+                traffic_stop || return 1
+            fi
+        fi
         _uninstall_ui_log info '停止内核并移除服务'
         uninstall_service || {
             _uninstall_ui_log error '停止内核或移除服务失败，卸载中止，已保留安装目录'

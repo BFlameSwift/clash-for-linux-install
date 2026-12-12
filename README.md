@@ -70,6 +70,27 @@
 - **功能丰富**：涵盖代理开关、内核启停、状态查看、日志追踪等常用操作，支持 Web 面板、TUN 模式、内核升级及 `Mixin` 配置。
 - **订阅管理**：支持多订阅添加、切换与更新，集成 [subconverter](https://github.com/asdlokj1qpi233/subconverter) 实现订阅格式转换。
 
+## 按用户统计代理流量
+
+这个分支在上游基础上增加可选的 `clashctl traffic` 命令。它需要 Linux、Python 3.10+ 和 Mihomo 的本机控制接口。使用安装环境已有的 yq v4 读取 YAML。进入已加载本分支的终端后，可以这样启用。
+
+```bash
+clashctl traffic start --inbound-port 7890 --interval 1
+clashctl traffic status
+clashctl traffic top 24h
+clashctl traffic live
+clashctl traffic export --since 7d
+clashctl traffic snapshot
+```
+
+- `--inbound-port` 指定要统计的本机 TCP 代理端口。省略它会统计该控制器的全部入站连接。切换范围时应使用独立的状态目录，避免混合历史。
+- `--port` 指仪表盘端口，默认监听 `127.0.0.1:8765`。同机其他账号可能访问此地址。勿将它公开转发。仪表盘显示账号、连接数和字节数，不展示目标地址或请求内容。
+- 优先按代理认证账号归属，再按客户端套接字的 Linux UID 判断。共享服务只能归属到运行服务的账号。无法确定个人时保留来源或未知标记。首次成功采样建立基线，采样间结束的连接可能漏计。中断期间无法补记。
+- 按分钟将增量写入 SQLite，历史统计按时间和身份建立联合主键。`today` 从 UTC 零时开始，`24h` 和 `7d` 为滚动窗口。查询过期数据时命令行会发出提示。
+- 状态位于 `${XDG_STATE_HOME:-~/.local/state}/clashctl/`。`snapshot` 对在线库做一致性备份，压缩后试恢复并校验，保留最近 14 份每日快照。使用 `clashctl traffic restore ARCHIVE NEW_DB` 恢复到新文件，命令拒绝覆盖已有库。启用定时备份时请调用同一安装的 `snapshot` 命令。
+- 旧版数据库升级前先停采集器，再执行 `clashctl traffic migrate`。程序保留一份独立备份，在事务中逐行比对新旧统计，升级后再启动采集器。通过服务管理器运行时，用相同的服务管理器完成启停。只使用一个采集进程写入同一状态目录。
+- 下文默认安装与更新入口指向上游。本分支的维护方式是先同步上游到 fork 的 `master`，再将它合入 `traffic-accounting` 分支。部署前检查变更并运行 `python3 -B -m unittest discover -s tests` 和 `bash tests/run-all.sh command-load test_traffic_shell`。更新时保留本分支，避免直接切换到不含采集器的上游版本。
+
 ## 📦 安装
 
 首次安装或从旧版升级，执行以下命令（已加速）：
@@ -116,6 +137,7 @@ Commands:
   ui                    面板地址
   sub                   订阅管理
   node                  节点切换
+  traffic               按账号查询代理用量、导出报表及备份
   tun                   Tun 模式
   mixin                 Mixin 配置
   secret                Web 密钥
