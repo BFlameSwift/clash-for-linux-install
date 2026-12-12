@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 from typing import Any, Iterable
 
-from model import ConnectionSample
+from model import ConnectionSample, Identity
 
 STALE_CONNECTION_SECONDS = 180
 EMPTY_SERIES_BUCKET = {
@@ -207,6 +207,25 @@ class TrafficStore:
             },
         )
 
+    def _retain_owner(self, sample: ConnectionSample, observed_at: int) -> ConnectionSample:
+        """A client may close before Mihomo has drained its pending bytes."""
+        if sample.identity.kind not in ("source-ip", "unknown"):
+            return sample
+        if sample.connection_id.startswith("synthetic:"):
+            return sample
+        row = self.connection.execute(
+            "SELECT identity_key, display_name, identity_kind FROM connection_state "
+            "WHERE connection_id=? AND last_seen>=? AND last_seen<=? "
+            "AND identity_kind IN ('linux-user','account') "
+            "AND upload_bytes<=? AND download_bytes<=?",
+            (sample.connection_id, observed_at - STALE_CONNECTION_SECONDS,
+             observed_at, sample.upload, sample.download),
+        ).fetchone()
+        if row is None:
+            return sample
+        return ConnectionSample(sample.connection_id, Identity(*row, "medium"),
+                                sample.upload, sample.download)
+
     def _accumulate_sample(
         self,
         sample: ConnectionSample,
@@ -214,6 +233,7 @@ class TrafficStore:
         deltas: dict[str, dict[str, Any]],
         live: dict[str, dict[str, Any]],
     ) -> tuple[int, int]:
+        sample = self._retain_owner(sample, observed_at)
         delta_upload, delta_download = self._sample_delta(sample)
         if delta_upload or delta_download:
             delta_item = self._identity_totals(deltas, sample)

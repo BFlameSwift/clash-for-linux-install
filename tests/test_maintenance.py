@@ -92,3 +92,29 @@ class PersistenceTests(unittest.TestCase):
                 self.assertEqual(last, 10 if t < 70 else t)
             store.record_sample([], 500)
             self.assertEqual(store.connection.execute("SELECT count(*) FROM connection_state").fetchone()[0], 0)
+
+    def test_draining_connection_keeps_only_its_own_verified_identity(self):
+        owner = Identity("uid:55", "test", "linux-user", "high")
+        fallback = Identity("source-ip:127.0.0.1", "127.0.0.1", "source-ip", "low")
+        with closing(TrafficStore(self.path)) as store:
+            store.record_sample([ConnectionSample("a", owner, 100, 1)], 500000)
+            store.record_sample([ConnectionSample("a", fallback, 220, 3),
+                                 ConnectionSample("b", fallback, 17, 0)], 500001)
+            summary = store.summary(499980)
+            self.assertEqual(summary["attributed"], 122)
+            self.assertEqual(summary["unattributed"], 17)
+            self.assertEqual(summary["users"][0]["user_id"], 55)
+            self.assertEqual(summary["users"][0]["confidence"], "medium")
+            store.record_sample([ConnectionSample("a", fallback, 1, 1)], 500002)
+            self.assertIsNone(store.live()[0]["user_id"])
+
+    def test_stale_or_synthetic_ids_do_not_retain_owner(self):
+        owner = Identity("uid:55", "test", "linux-user", "high")
+        fallback = Identity("unknown", "Unattributed", "unknown", "low")
+        with closing(TrafficStore(self.path)) as store:
+            store.record_sample([ConnectionSample("a", owner, 5, 5),
+                                 ConnectionSample("synthetic:b", owner, 1, 1)], 500000)
+            store.record_sample([ConnectionSample("synthetic:b", fallback, 2, 3)], 500001)
+            self.assertIsNone(store.live()[0]["user_id"])
+            store.record_sample([ConnectionSample("a", fallback, 6, 6)], 500200)
+            self.assertIsNone(store.live()[0]["user_id"])
